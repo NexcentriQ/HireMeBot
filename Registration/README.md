@@ -16,10 +16,10 @@ applies to both roles (one verifier, one set of Cognito clients, one pool, one t
 
 - Runtime: Java 21, handler `org.hmb.handler.RegistrationHandler::handleRequest`; all four routes use the Cognito JWT
   authorizer `CognitoAccessToken` with scope `openid`.
-- Cognito: pool `us-east-2_F582IgoSY`, app client `5rgjoisv64qhe70oulfla17id9`, domain
-  `us-east-2f582igosy.auth.us-east-2.amazoncognito.com`. The Google IdP maps `email`, `email_verified` and
-  `username` (verified 2026-11-07).
-- Database: `hiremebot_db_v1`. The live local schema matches `hiremebot_db_V1.sql` rev. 3 (verified 2026-11-07); see
+- Cognito: pool `us-east-1_QPVw2uZem`, app client `30n00g21338q6f9gqn0uvruo3b`, domain
+  `us-east-1qpvw2uzem.auth.us-east-1.amazoncognito.com`. The Google IdP maps `email`, `email_verified` and
+  `username`.
+- Database: `hiremebot_db_v1`. The live local schema matches `hiremebot_db_V1.sql` rev. 3; see
   [the full-name index](#the-unique-first_name-last_name-index).
 - Account policy: `PHONE_VERIFICATION_REQUIRED=false`. New students are `ACTIVE`, go to the dashboard, and have a
   verified Google email and an **unverified** phone.
@@ -390,10 +390,10 @@ route (`GET /api/v1/student/applications`) still uses `X-Dev-Student-Id` and has
 
 | Variable | Required | Value | Notes |
 |---|---|---|---|
-| `COGNITO_REGION` | yes | `us-east-2` | must match the pool prefix |
-| `COGNITO_USER_POOL_ID` | yes | `us-east-2_F582IgoSY` | |
-| `COGNITO_CLIENT_ID` | yes | `5rgjoisv64qhe70oulfla17id9` | |
-| `COGNITO_DOMAIN` | yes | `us-east-2f582igosy.auth.us-east-2.amazoncognito.com` | used for `/oauth2/userInfo` |
+| `COGNITO_REGION` | yes | `us-east-1` | must match the pool prefix |
+| `COGNITO_USER_POOL_ID` | yes | `us-east-1_QPVw2uZem` | |
+| `COGNITO_CLIENT_ID` | yes | `30n00g21338q6f9gqn0uvruo3b` | |
+| `COGNITO_DOMAIN` | yes | `us-east-1qpvw2uzem.auth.us-east-1.amazoncognito.com` | used for `/oauth2/userInfo` |
 | `TERMS_VERSION` | yes | the Terms version the UI shows | ≤ 30 chars `[A-Za-z0-9._-]`; local `env.json` uses the placeholder `local-dev` |
 | `PHONE_VERIFICATION_REQUIRED` | V1: `false` | `false` → `ACTIVE`/`DASHBOARD`; `true` → `PENDING`/`ACCOUNT_PENDING` | the template default is `false`; if the variable is missing the code fails safe to `true` |
 | `DB_SECRET_ARN` | deployed | Secrets Manager secret (`username`, `password`, optional `host`/`port`/`dbname`) | empty locally |
@@ -562,14 +562,14 @@ Nothing has been deployed. Account 716397954339 / us-east-2 had no stack, Lambda
   - `kms:Decrypt` if the secret uses a customer-managed key.
 - **HTTP API routes:** `GET /api/v1/auth/me`, `POST /api/v1/students/register`, `GET /api/v1/recruiters/auth/me` and
   `POST /api/v1/recruiters/register`, all with the `CognitoAccessToken` JWT authorizer (issuer
-  `https://cognito-idp.us-east-2.amazonaws.com/us-east-2_F582IgoSY`, audience `5rgjoisv64qhe70oulfla17id9`) and
+  `https://cognito-idp.us-east-1.amazonaws.com/us-east-1_QPVw2uZem`, audience `30n00g21338q6f9gqn0uvruo3b`) and
   scope `openid`. Existing routes are unchanged (there is no default authorizer).
-- **Also:** CORS for `PortalOrigin`, and access logs in `HttpApiAccessLogs`.
+- **Also:** CORS for `AllowedOrigins`, and access logs in `HttpApiAccessLogs`.
 - **Parameters:**
   - `TermsVersion` (required; the real version);
   - `PhoneVerificationRequired` (default `false`);
   - `DatabaseSecretArn` (required for deployed stacks);
-  - `PortalOrigin` (the real frontend origin).
+  - `AllowedOrigins` (the real frontend origin).
 - **Network:** if MySQL is private, put the function in a VPC with a NAT route. The Cognito hosted domain
   (`/oauth2/userInfo`) and the JWKS URL are public endpoints. `cognito-idp` and `secretsmanager` can use NAT or
   interface endpoints.
@@ -577,7 +577,7 @@ Nothing has been deployed. Account 716397954339 / us-east-2 had no stack, Lambda
 
 ```bash
 mvn -pl common -am install -DskipTests && sam build
-sam deploy --parameter-overrides TermsVersion=<version> DatabaseSecretArn=<arn> PortalOrigin=<origin>
+sam deploy --parameter-overrides TermsVersion=<version> DatabaseSecretArn=<arn> AllowedOrigins=<origins>
 # outputs: AccountLookupUrl, StudentRegistrationUrl, RecruiterAccountLookupUrl, RecruiterRegistrationUrl
 ```
 

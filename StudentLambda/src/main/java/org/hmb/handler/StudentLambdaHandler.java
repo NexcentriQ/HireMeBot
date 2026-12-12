@@ -11,6 +11,7 @@ import org.hmb.config.AppConfig;
 import org.hmb.config.DatabaseConfig;
 import org.hmb.config.StatisticsConfig;
 import org.hmb.dto.StudentApplicationsResponse;
+import org.hmb.exception.DatabaseConfigurationException;
 import org.hmb.exception.ApiException;
 import org.hmb.exception.ErrorResponse;
 import org.hmb.repository.StudentApplicationRepository;
@@ -141,6 +142,10 @@ public class StudentLambdaHandler implements RequestHandler<APIGatewayV2HTTPEven
         } catch (ApiException e) {
             Map<String, String> extra = e.getStatusCode() == 405 ? Map.of("Allow", "GET") : Map.of();
             return json(e.getStatusCode(), ErrorResponse.from(e), extra);
+        } catch (DatabaseConfigurationException e) {
+            LOG.error("Database configuration error: {}", e.getMessage());
+            ApiException api = ApiException.databaseConfiguration(e);
+            return json(api.getStatusCode(), ErrorResponse.from(api), Map.of());
         } catch (Exception e) {
             LOG.error("Unhandled error", e);
             return json(500, ErrorResponse.from(ApiException.internal(e)), Map.of());

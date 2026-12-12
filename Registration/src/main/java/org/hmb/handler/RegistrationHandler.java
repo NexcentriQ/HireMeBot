@@ -15,6 +15,7 @@ import org.hmb.dto.RecruiterAccountLookupResponse;
 import org.hmb.dto.RecruiterRegistrationData;
 import org.hmb.dto.StudentRegistrationData;
 import org.hmb.dto.StudentRegistrationRequest;
+import org.hmb.exception.DatabaseConfigurationException;
 import org.hmb.exception.RegistrationException;
 import org.hmb.repository.RecruiterRepository;
 import org.hmb.repository.StudentRepository;
@@ -238,6 +239,11 @@ public class RegistrationHandler implements RequestHandler<APIGatewayV2HTTPEvent
             log(route, e.status(), e.code(), started, requestId);
             Map<String, String> extra = e.status() == 405 ? Map.of("Allow", allowedMethod(event)) : Map.of();
             return json(e.status(), ApiResponse.error(e, requestId), requestId, extra);
+        } catch (DatabaseConfigurationException e) {
+            RegistrationException api = RegistrationException.databaseConfiguration(e.getMessage(), e);
+            LOG.error("Database configuration error [requestId={}]: {}", requestId, e.getMessage());
+            log(route, api.status(), api.code(), started, requestId);
+            return json(api.status(), ApiResponse.error(api, requestId), requestId, Map.of());
         } catch (Exception e) {
             LOG.error("Unhandled error [requestId={}]", requestId, e);
             return json(500, ApiResponse.error(RegistrationException.internal(e), requestId), requestId, Map.of());

@@ -14,6 +14,7 @@ import org.hmb.config.DatabaseConfig;
 import org.hmb.config.DocumentUploadConfig;
 import org.hmb.dto.RegisterRequest;
 import org.hmb.dto.UploadUrlRequest;
+import org.hmb.exception.DatabaseConfigurationException;
 import org.hmb.exception.ApiException;
 import org.hmb.exception.ErrorResponse;
 import org.hmb.logging.RequestIds;
@@ -182,6 +183,11 @@ public class DocumentLambdaHandler implements RequestHandler<APIGatewayV2HTTPEve
             log(route, e.getStatusCode(), e.getErrorCode(), started, requestId);
             Map<String, String> extra = e.getStatusCode() == 405 ? Map.of("Allow", allowedMethod(event)) : Map.of();
             return json(e.getStatusCode(), ErrorResponse.from(e), extra);
+        } catch (DatabaseConfigurationException e) {
+            ApiException api = ApiException.databaseConfiguration(e);
+            LOG.error("Database configuration error [requestId={}]: {}", requestId, e.getMessage());
+            log(route, api.getStatusCode(), api.getErrorCode(), started, requestId);
+            return json(api.getStatusCode(), ErrorResponse.from(api), Map.of());
         } catch (Exception e) {
             LOG.error("Unhandled error [requestId={}]", requestId, e);
             return json(500, ErrorResponse.from(ApiException.internal(e)), Map.of());

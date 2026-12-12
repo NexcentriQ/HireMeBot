@@ -61,9 +61,8 @@ async function authHeaders() {
 - Never send the email, Cognito `sub`, user id or a "verified" flag: the backend ignores them. Identity comes only
   from the token.
 
-**CORS (local React dev):** the API allows the single origin `http://localhost:5173` (deployment parameter
-`PortalOrigin`) with the methods `GET`, `POST`, `OPTIONS` and the headers `Authorization` and `Content-Type`.
-`sam local` answers the preflight the same way. Another dev origin or port must be added on the backend.
+**CORS (local React dev):** the API allows the origins listed in the `AllowedOrigins` deployment parameter (dev: the student and recruiter dev sites plus `http://localhost:5173` and `http://localhost:5174`) with the methods `GET`, `POST`, `OPTIONS` and the headers `Authorization` and `Content-Type`.
+`sam local` answers the preflight the same way. Any other origin must be added to `AllowedOrigins`.
 
 ## 3. `GET /api/v1/auth/me`
 

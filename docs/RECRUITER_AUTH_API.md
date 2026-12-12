@@ -73,10 +73,9 @@ async function authHeaders() {
 - Never send the email, Cognito `sub`, user id, manager id, account status or any "verified" flag: the backend ignores
   them. Identity comes only from the token.
 
-**CORS (local React dev):** the API allows the single origin `http://localhost:5173` (deployment parameter
-`PortalOrigin`) with the methods `GET`, `POST`, `OPTIONS` and the headers `Authorization` and `Content-Type`. The
+**CORS (local React dev):** the API allows the origins listed in the `AllowedOrigins` deployment parameter (dev: the student and recruiter dev sites plus `http://localhost:5173` and `http://localhost:5174`) with the methods `GET`, `POST`, `OPTIONS` and the headers `Authorization` and `Content-Type`. The
 Cognito app client lists only `http://localhost:5173/auth/callback` as a callback URL. If the recruiter portal runs on a
-different origin or port, both the API CORS setting and the Cognito callback/logout URLs must be extended first.
+different origin or port, both `AllowedOrigins` and the Cognito callback/logout URLs must be extended first.
 
 ## 3. `GET /api/v1/recruiters/auth/me`
 

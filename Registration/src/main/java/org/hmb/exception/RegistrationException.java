@@ -133,6 +133,11 @@ public class RegistrationException extends RuntimeException {
                 "The service is temporarily unavailable. Please try again later.", List.of(), cause);
     }
 
+    /** The server's database settings are missing or invalid; the message names the setting, never a value. */
+    public static RegistrationException databaseConfiguration(String message, Throwable cause) {
+        return new RegistrationException(500, "DATABASE_CONFIGURATION_ERROR", message, List.of(), cause);
+    }
+
     public static RegistrationException internal(Throwable cause) {
         return new RegistrationException(500, "INTERNAL_ERROR", "An unexpected error occurred.", List.of(), cause);
     }

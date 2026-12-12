@@ -61,6 +61,11 @@ public class ApiException extends RuntimeException {
                 "The service is temporarily unavailable. Please try again later.", cause);
     }
 
+    /** The server's database settings are missing or invalid; the message names the setting, never a value. */
+    public static ApiException databaseConfiguration(DatabaseConfigurationException cause) {
+        return new ApiException(500, "DATABASE_CONFIGURATION_ERROR", cause.getMessage(), cause);
+    }
+
     public static ApiException internal(Throwable cause) {
         return new ApiException(500, "INTERNAL_ERROR", "An unexpected error occurred.", cause);
     }

@@ -65,6 +65,25 @@ class DatabaseSecretResolverTest {
     }
 
     @Test
+    void theClientRegionComesFromTheSecretArn() {
+        assertEquals("us-east-1", DatabaseSecretResolver.regionOf(
+                "arn:aws:secretsmanager:us-east-1:694501496519:secret:copilotnora/dev/database-O86vzd").id());
+        assertNull(DatabaseSecretResolver.regionOf("copilotnora/dev/database"));
+    }
+
+    @Test
+    void theDatabaseNameComesFromTheSecretWhenTheEnvironmentLeavesItBlank() {
+        Map<String, String> env = new HashMap<>();
+        env.put("DB_SECRET_ARN", "arn:aws:secretsmanager:us-east-1:1:secret:x");
+        env.put("DB_NAME", "");
+
+        Map<String, String> resolved = DatabaseSecretResolver.resolve(env,
+                id -> "{\"username\":\"u\",\"password\":\"p\",\"host\":\"h\",\"port\":3306,\"dbname\":\"hiremebot_db_v1\"}");
+
+        assertEquals("hiremebot_db_v1", resolved.get("DB_NAME"));
+    }
+
+    @Test
     void aBlankSecretArnIsTreatedAsNotSet() {
         Map<String, String> env = Map.of("DB_SECRET_ARN", "  ", "DB_USERNAME", "u", "DB_PASSWORD", "p");
         assertSame(env, DatabaseSecretResolver.resolve(env, id -> {

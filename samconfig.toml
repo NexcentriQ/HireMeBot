@@ -3,7 +3,7 @@
 version = 0.1
 
 [default.global.parameters]
-stack_name = "HireMeBot"
+stack_name = "CopilotNora"
 
 [default.build.parameters]
 # Must stay false: the cache only watches each function's own folder, so a change in the shared `common`
@@ -18,6 +18,24 @@ lint = true
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
 resolve_s3 = true
+
+[dev.deploy.parameters]
+stack_name = "CopilotNora-Dev"
+region = "us-east-1"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+# Only ARNs and ids here, never credentials. The Cognito ids have no template default, so every deploy must pass them.
+parameter_overrides = [
+  "DatabaseSecretArn=arn:aws:secretsmanager:us-east-1:694501496519:secret:copilotnora/dev/database-O86vzd",
+  "TermsVersion=V1-dev",
+  "PhoneVerificationRequired=false",
+  "DbSslMode=REQUIRED",
+  "AllowedOrigins=\"https://student-dev.copilotnora.com,https://recruiter-dev.copilotnora.com,http://localhost:5173,http://localhost:5174\"",
+  "CognitoUserPoolId=us-east-1_QPVw2uZem",
+  "CognitoAppClientId=30n00g21338q6f9gqn0uvruo3b",
+  "CognitoDomain=us-east-1qpvw2uzem.auth.us-east-1.amazoncognito.com"
+]
 
 [default.package.parameters]
 resolve_s3 = true

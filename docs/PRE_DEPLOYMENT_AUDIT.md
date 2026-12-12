@@ -115,15 +115,15 @@ event exists without code. There are no Lambda Function URLs and no REST APIs.
 
 | Method | Path | Lambda | Authentication | Authorization | Database access | CORS | Risk | Deployment status |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/api/v1/auth/me` | RegistrationFunction | Cognito JWT authorizer (`openid`) + in-Lambda verification + authorizer-`sub` match | Student account rules: deleted/suspended/type-mismatch refused, non-Google refused; unknown user gets `SIGNUP_FORM` | SELECT users, user_identities, role tables | Single `PortalOrigin` | Low | Not deployed (unverified in AWS) |
-| POST | `/api/v1/students/register` | RegistrationFunction | Same + Cognito UserInfo (email, `email_verified`) + AdminGetUser (Google federation) | Refuses existing sub/email, role conflict; status from `PHONE_VERIFICATION_REQUIRED` | INSERT users, students, user_identities (1 transaction) | Single `PortalOrigin` | Low | Not deployed |
-| GET | `/api/v1/recruiters/auth/me` | RegistrationFunction | Same as `/auth/me` | Recruiter rules: deleted/type-mismatch/suspended refused; PENDING gets `APPROVAL_PENDING` | SELECT | Single `PortalOrigin` | Low | Not deployed |
-| POST | `/api/v1/recruiters/register` | RegistrationFunction | Same as student register | Always `PENDING`, `manager_id NULL`; no linking | INSERT users, recruiters, user_identities (1 transaction) | Single `PortalOrigin` | Low | Not deployed |
-| GET | `/api/v1/recruiter/students` | RecruiterFunction | Cognito JWT authorizer + in-Lambda verification | ACTIVE, non-deleted, Google recruiter; returns only own active assignments | SELECT assignments, users | Single `PortalOrigin` | Low | Not deployed |
-| POST | `/api/v1/recruiter/applications` | RecruiterFunction | Same | ACTIVE recruiter + active assignment; resume/cover-letter objects must belong to the student and type; composite FK backstop | INSERT applications, application_documents, application_questions | Single `PortalOrigin` | Low | Not deployed |
-| POST | `/api/v1/documents/upload-url` | DocumentManagementFunction | Same | ACTIVE recruiter + active assignment; server-generated key | SELECT object_store_entries (duplicate check) | Single `PortalOrigin` (+ S3 bucket CORS PUT) | Low | Not deployed |
-| POST | `/api/v1/documents/register` | DocumentManagementFunction | Same | ACTIVE recruiter + assignment + HMAC token claims + exact key shape + S3 object verification | INSERT object_store_entries | Single `PortalOrigin` | Low | Not deployed |
-| GET | `/api/v1/student/applications` | StudentFunction | **None (public route).** Dev header only | **None.** Student chosen by client header; `is_deleted` only | SELECT users, students, applications | Single `PortalOrigin`; **`X-Dev-Student-Id` allowed** | **Critical if flag enabled; otherwise non-functional (403)** | Not deployed |
+| GET | `/api/v1/auth/me` | RegistrationFunction | Cognito JWT authorizer (`openid`) + in-Lambda verification + authorizer-`sub` match | Student account rules: deleted/suspended/type-mismatch refused, non-Google refused; unknown user gets `SIGNUP_FORM` | SELECT users, user_identities, role tables | `AllowedOrigins` | Low | Not deployed (unverified in AWS) |
+| POST | `/api/v1/students/register` | RegistrationFunction | Same + Cognito UserInfo (email, `email_verified`) + AdminGetUser (Google federation) | Refuses existing sub/email, role conflict; status from `PHONE_VERIFICATION_REQUIRED` | INSERT users, students, user_identities (1 transaction) | `AllowedOrigins` | Low | Not deployed |
+| GET | `/api/v1/recruiters/auth/me` | RegistrationFunction | Same as `/auth/me` | Recruiter rules: deleted/type-mismatch/suspended refused; PENDING gets `APPROVAL_PENDING` | SELECT | `AllowedOrigins` | Low | Not deployed |
+| POST | `/api/v1/recruiters/register` | RegistrationFunction | Same as student register | Always `PENDING`, `manager_id NULL`; no linking | INSERT users, recruiters, user_identities (1 transaction) | `AllowedOrigins` | Low | Not deployed |
+| GET | `/api/v1/recruiter/students` | RecruiterFunction | Cognito JWT authorizer + in-Lambda verification | ACTIVE, non-deleted, Google recruiter; returns only own active assignments | SELECT assignments, users | `AllowedOrigins` | Low | Not deployed |
+| POST | `/api/v1/recruiter/applications` | RecruiterFunction | Same | ACTIVE recruiter + active assignment; resume/cover-letter objects must belong to the student and type; composite FK backstop | INSERT applications, application_documents, application_questions | `AllowedOrigins` | Low | Not deployed |
+| POST | `/api/v1/documents/upload-url` | DocumentManagementFunction | Same | ACTIVE recruiter + active assignment; server-generated key | SELECT object_store_entries (duplicate check) | `AllowedOrigins` (+ S3 bucket CORS PUT) | Low | Not deployed |
+| POST | `/api/v1/documents/register` | DocumentManagementFunction | Same | ACTIVE recruiter + assignment + HMAC token claims + exact key shape + S3 object verification | INSERT object_store_entries | `AllowedOrigins` | Low | Not deployed |
+| GET | `/api/v1/student/applications` | StudentFunction | **None (public route).** Dev header only | **None.** Student chosen by client header; `is_deleted` only | SELECT users, students, applications | `AllowedOrigins`; **`X-Dev-Student-Id` allowed** | **Critical if flag enabled; otherwise non-functional (403)** | Not deployed |
 
 **Specific classifications (Phase 1):**
 
@@ -287,7 +287,7 @@ tests). No other bypass (query-string identity, unsigned-JWT decode, `X-Forwarde
 | Object key | Server-generated `students/{studentId}/{type}/{uuid}.{pdf,docx}`; client keys must match exactly. |
 | Ownership | Recruiter must be ACTIVE and assigned on both calls; upload token binds recruiter/student/type/key/checksum. |
 | Allowed types / size | PDF and DOCX by extension + MIME + magic bytes (`%PDF-`...`%%EOF`, ZIP local header + end-of-central-directory); resume max 5 MB (configurable 1-50); cover letters disabled. |
-| Bucket | Public access block (all four), `BucketOwnerEnforced`, SSE-S3 (AES256), TLS-only bucket policy, `DeletionPolicy: Retain`, CORS PUT from `PortalOrigin` only. No versioning, no lifecycle (abandoned `pending` uploads accumulate), SSE-KMS not used. |
+| Bucket | Public access block (all four), `BucketOwnerEnforced`, SSE-S3 (AES256), TLS-only bucket policy, `DeletionPolicy: Retain`, CORS PUT from `AllowedOrigins` only. No versioning, no lifecycle (abandoned `pending` uploads accumulate), SSE-KMS not used. |
 | Cross-student data | Global `UNIQUE(hashed_value)` means the same file uploaded for two students is refused (`409 DUPLICATE_DOCUMENT`/`DOCUMENT_UNAVAILABLE`), which also tells a recruiter that *some* student already has a file with that exact SHA-256 (DB-03). |
 | Malicious files | Only format/magic-byte checks; PDFs with JavaScript or DOCX macros-by-relationship are not detected. No malware scanning (S3-01). Because no download/preview path exists, exposure today is limited to operators opening files manually; scanning becomes **required** before any download, preview or sharing feature, and is recommended before public launch (e.g. Amazon GuardDuty Malware Protection for S3). |
 | Signing secret | Generated 64-char secret, read via Secrets Manager; no rotation configured (S3-02). |
@@ -311,7 +311,7 @@ blocked and SSE, but **no TLS-only bucket policy and no versioning**; it should 
 | CloudWatch Logs | SAM basic execution role (create group/stream, put events). |
 | VPC permissions | Not present; `AWSLambdaVPCAccessExecutionRole` (ENI management) is needed once `VpcConfig` is added (SAM adds it automatically when `VpcConfig` is set). |
 | Cross-account | None. |
-| Hard-coded account ids / ARNs | None; ARNs use `${AWS::AccountId}`/`${AWS::Partition}`. Environment-specific defaults: `CognitoUserPoolId`, `CognitoAppClientId`, `CognitoDomain` default to the real dev pool (`template.yaml:19-33`) and `PortalOrigin` defaults to localhost. |
+| Hard-coded account ids / ARNs | None; ARNs use `${AWS::AccountId}`/`${AWS::Partition}`. Environment-specific defaults: `CognitoUserPoolId`, `CognitoAppClientId`, `CognitoDomain` default to the real dev pool (`template.yaml:19-33`) and `AllowedOrigins` has no default. |
 | Database principal | All four local Lambda configurations connect as the MySQL `root` account (IAM-01). |
 | Deployer identity | AWS CLI on this machine uses an IAM **user** with long-lived access keys (IAM-02, verification of its permissions was out of scope). |
 
@@ -408,7 +408,7 @@ is needed - **NOT VERIFIED** against a real RDS endpoint.
 | Memory / timeout | 512 MB / 20 s (Registration 1024 MB). Not measured (no load test). Java cold starts at 512 MB are typically several seconds; SnapStart not enabled. | PERF-01 |
 | Authorizers | 8 of 9 routes use `CognitoAccessToken` with scope `openid`; Student route has none. | AUTHZ-01 |
 | Authorizer config | Issuer `https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}`, audience `CognitoAppClientId` (API Gateway matches `client_id` for access tokens). Correct. | OK |
-| CORS | Single `PortalOrigin` (default `http://localhost:5173`), methods GET/POST/OPTIONS, headers `Content-Type, Authorization, X-Dev-Student-Id`, `MaxAge: 600`, credentials not enabled (bearer tokens, not cookies) (`template.yaml:71-82`). S3 bucket CORS also uses `PortalOrigin` (`:228`). | CORS-01, DEV-02 |
+| CORS | `AllowedOrigins` list (no default), methods GET/POST/OPTIONS, headers `Content-Type, Authorization, X-Dev-Student-Id`, `MaxAge: 600`, credentials not enabled (bearer tokens, not cookies) (`template.yaml:71-82`). S3 bucket CORS also uses `AllowedOrigins` (`:228`). | CORS-01, DEV-02 |
 | Environment-specific values | Real dev Cognito ids as defaults; `DB_NAME` hard-coded; `TermsVersion` has no default (deployment fails without it, which is intended); no `Stage`/environment parameter, no resource-name suffixes; `samconfig.toml` has only a default environment. | OPS-02 |
 | Concurrency / throttling | No reserved concurrency, no `DefaultRouteSettings` throttling on the HTTP API. | RATE-01, INF-03 |
 | WAF | Not configured. HTTP APIs cannot be associated with AWS WAF directly; it would need CloudFront in front, or a REST API. | RATE-01 |
@@ -429,7 +429,7 @@ is needed - **NOT VERIFIED** against a real RDS endpoint.
 
 ### D.7 CORS for two portals
 
-One `PortalOrigin` cannot serve separate Student and Recruiter Vercel deployments (different origins). HTTP API
+RESOLVED: the single `PortalOrigin` was replaced by the `AllowedOrigins` comma-delimited list (API and S3 CORS). Original note: one origin cannot serve separate Student and Recruiter deployments. HTTP API
 `CorsConfiguration.AllowOrigins` accepts a list, so the fix is a second parameter (e.g. `StudentPortalOrigin`,
 `RecruiterPortalOrigin`) or a comma-delimited list parameter, and the same list in the S3 bucket CORS (only the
 recruiter origin needs S3 PUT). Do **not** use `*`. Vercel preview URLs change per deployment; use a fixed staging
@@ -707,7 +707,7 @@ Risk: none for classic JDBC; verify with the MySQL ITs.
 
 | Parameter | Current default | Required action |
 |---|---|---|
-| `PortalOrigin` | `http://localhost:5173` | Replace with the exact HTTPS origin(s); split into Student and Recruiter origins (CORS-01) |
+| `AllowedOrigins` | none (required) | Pass the exact origins per environment (CORS-01 done for dev) |
 | `CognitoUserPoolId` | Real dev pool | Pass explicitly per environment; use a separate pool (or at least app client) for production |
 | `CognitoAppClientId` | Real dev client | Same |
 | `CognitoDomain` | Real dev hosted domain | Same |
@@ -759,7 +759,7 @@ gap, **DD** documentation discrepancy, **PR** potential risk requiring verificat
 | REPO-01 | P1 | (CG) The audited authentication code, the whole Registration module source, schema DDL and new docs are uncommitted/untracked. A clean checkout or CI build would not contain them. | `git status` (53 entries; untracked `common/src/main/java/org/hmb/security`, `Registration/src`, ...) | Working tree | Review, then commit on a branch with a PR; build CI from the commit | CI build from a fresh clone passes the same 733 tests |
 | INF-04 | P1 | (PR) `DB_SSL_MODE` default `VERIFY_IDENTITY` needs the RDS CA in the trust store; no CA bundle or truststore is packaged. Local Student config uses `DISABLED`. | `DatabaseConfig.java:83-104`; local `env.json` | `common/.../DatabaseConfig.java`, `template.yaml`, packaging | Package the RDS CA bundle (or a PKCS12 truststore) and set `DB_TRUSTSTORE_URL`; keep `VERIFY_IDENTITY`; set `require_secure_transport=ON` on RDS; align local SSL settings | Deployed connection succeeds with `VERIFY_IDENTITY`; `SHOW STATUS LIKE 'Ssl_cipher'` non-empty for Lambda sessions |
 | IAM-01 | P1 | (CG) All functions use the MySQL `root` account locally; no least-privilege DB users exist. | local `env.json` (not reproduced); E.3 | DB, Secrets Manager | Create per-function MySQL users with the grants in E.3, `REQUIRE SSL`, one secret each | Run ITs under each user; attempt a forbidden statement (e.g. `UPDATE users` as `hmb_recruiter`) -> denied |
-| CORS-01 | P1 | (CG) One `PortalOrigin` for API and S3 CORS; separate Student and Recruiter Vercel origins cannot both work. | `template.yaml:9-17,71-82,228` | `template.yaml` | Two origin parameters (or a list), both in `AllowOrigins`; S3 CORS only needs the recruiter origin; never `*` | Preflight from each portal succeeds; a third origin gets no ACAO header |
+| CORS-01 | P1 | (CG) Resolved by the `AllowedOrigins` list. Was: one `PortalOrigin` for API and S3 CORS; separate Student and Recruiter Vercel origins cannot both work. | `template.yaml:9-17,71-82,228` | `template.yaml` | Two origin parameters (or a list), both in `AllowOrigins`; S3 CORS only needs the recruiter origin; never `*` | Preflight from each portal succeeds; a third origin gets no ACAO header |
 | COG-01 | P1 | (CG) App client callback/logout URLs are localhost only. | Cognito app client (read-only, D.1) | Cognito console | Owner adds exact HTTPS staging/production callback and sign-out URLs; consider a separate app client per environment | Hosted-UI sign-in from the Vercel domain completes |
 | COG-02 | P1 | (CG) Pool allows native self sign-up, password and SMS OTP sign-in, phone usernames; app client allows `USER_PASSWORD_AUTH`; MFA off. Backend refuses native users, so not a bypass, but it allows SMS cost abuse and unnecessary attack surface. | Cognito user pool/app client (D.1); backend refusal: `CognitoIdentityService`, `AccountProfileRepository` provider check | Cognito | Restrict the app client to the Google IdP, remove `ALLOW_USER_PASSWORD_AUTH`, disable native self sign-up and SMS factors if unused, set SMS spend limits; consider threat protection | `aws cognito-idp describe-user-pool(-client)` shows the new settings; hosted UI shows Google only |
 | TEST-01 | P1 | (TG) No real Google-issued Cognito access token has been tested against any endpoint; `CognitoLiveSmokeTest` real-token case skipped. | F.1, F.3 | Tests, Postman | Execute the 12-scenario plan with dedicated test accounts on `sam local` and the dev stack; record results (no tokens) | All expected results in F.3 observed |
@@ -828,7 +828,7 @@ gap, **DD** documentation discrepancy, **PR** potential risk requiring verificat
 - [ ] VPC config, security groups, NAT (Cognito JWKS/userInfo), S3 gateway endpoint (INF-01).
 - [ ] DB credentials in Secrets Manager for every function; no plaintext passwords in Lambda configuration (INF-02).
 - [ ] TLS to MySQL verified (INF-04).
-- [ ] `TermsVersion`, `DatabaseSecretArn`, Cognito parameters and `PortalOrigin` passed explicitly.
+- [ ] `TermsVersion`, `DatabaseSecretArn`, Cognito parameters and `AllowedOrigins` passed explicitly.
 - [ ] `sam validate --lint` and `mvn clean verify` (scratch schema) green.
 
 ### Before staging deployment

@@ -2,6 +2,7 @@ package org.hmb.config;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import org.hmb.exception.DatabaseConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +17,8 @@ import javax.sql.DataSource;
  *
  * <p>Required: {@code DB_HOST}, {@code DB_NAME}, {@code DB_USERNAME}, {@code DB_PASSWORD}. When {@code DB_SECRET_ARN}
  * is set, the credentials are read from Secrets Manager first (see {@link DatabaseSecretResolver}).
- * Optional: {@code DB_PORT} (default 3306), {@code DB_SSL_MODE} (default {@code VERIFY_IDENTITY}),
+ * {@code DB_PORT} is also required (no default). A missing setting throws {@link DatabaseConfigurationException}.
+ * Optional: {@code DB_SSL_MODE} (default {@code VERIFY_IDENTITY}),
  * {@code DB_TRUSTSTORE_URL}, {@code DB_TRUSTSTORE_PASSWORD}, {@code DB_TRUSTSTORE_TYPE} (default PKCS12) for
  * providers (e.g. Aiven) whose server certificate is signed by a private CA.
  *
@@ -56,9 +58,9 @@ public final class DatabaseConfig {
         String name = required(env, "DB_NAME");
         String username = required(env, "DB_USERNAME");
         String password = required(env, "DB_PASSWORD");
-        String port = env.getOrDefault("DB_PORT", "3306").trim();
+        String port = required(env, "DB_PORT").trim();
         if (!port.matches("\\d{1,5}")) {
-            throw new IllegalStateException("DB_PORT must be a number");
+            throw new DatabaseConfigurationException("Database configuration is invalid: DB_PORT must be a number.");
         }
 
         HikariConfig config = new HikariConfig();
@@ -107,7 +109,8 @@ public final class DatabaseConfig {
     private static String required(Map<String, String> env, String key) {
         String value = env.get(key);
         if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Missing required environment variable " + key);
+            throw new DatabaseConfigurationException(
+                    "Database configuration is incomplete: " + key + " is not set.");
         }
         return value;
     }

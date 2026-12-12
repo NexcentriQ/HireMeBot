@@ -2,9 +2,11 @@ package org.hmb.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.hmb.exception.DatabaseConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
 import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueRequest;
 
@@ -59,17 +61,17 @@ public final class DatabaseSecretResolver {
             raw = reader.read(secretArn.trim());
         } catch (RuntimeException e) {
             // SDK errors (AccessDenied, not found, network) never carry the secret value, so keep the cause.
-            throw new IllegalStateException("Could not read the database secret from Secrets Manager", e);
+            throw new DatabaseConfigurationException("Could not read the database secret from Secrets Manager", e);
         }
         JsonNode secret;
         try {
             secret = raw == null ? null : MAPPER.readTree(raw);
         } catch (IOException e) {
             // No cause: a JSON parser message can quote part of the secret.
-            throw new IllegalStateException("The database secret is not valid JSON");
+            throw new DatabaseConfigurationException("The database secret is not valid JSON");
         }
         if (secret == null || !secret.isObject()) {
-            throw new IllegalStateException("The database secret must be a JSON object");
+            throw new DatabaseConfigurationException("The database secret must be a JSON object");
         }
         Map<String, String> resolved = new HashMap<>(env);
         resolved.put("DB_USERNAME", requiredText(secret, "username"));
@@ -81,8 +83,23 @@ public final class DatabaseSecretResolver {
         return resolved;
     }
 
+    /** The region in a full secret ARN ({@code arn:aws:secretsmanager:<region>:...}), or null for a plain name. */
+    static Region regionOf(String secretId) {
+        String[] parts = secretId.split(":", 5);
+        if (parts.length >= 4 && parts[0].equals("arn") && parts[2].equals("secretsmanager") && !parts[3].isBlank()) {
+            return Region.of(parts[3]);
+        }
+        return null;
+    }
+
     private static String readFromSecretsManager(String secretId) {
-        try (SecretsManagerClient client = SecretsManagerClient.builder()
+        var builder = SecretsManagerClient.builder();
+        // The secret may live in a different region than the stack, so the ARN decides where to look.
+        Region region = regionOf(secretId);
+        if (region != null) {
+            builder.region(region);
+        }
+        try (SecretsManagerClient client = builder
                 .httpClient(UrlConnectionHttpClient.builder()
                         .connectionTimeout(Duration.ofSeconds(3))
                         .socketTimeout(Duration.ofSeconds(5))
@@ -95,7 +112,7 @@ public final class DatabaseSecretResolver {
     private static String requiredText(JsonNode secret, String field) {
         JsonNode node = secret == null ? null : secret.get(field);
         if (node == null || !node.isValueNode() || node.asText().isEmpty()) {
-            throw new IllegalStateException("The database secret has no '" + field + "'");
+            throw new DatabaseConfigurationException("The database secret has no '" + field + "'");
         }
         return node.asText();
     }
