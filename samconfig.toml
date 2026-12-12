@@ -34,7 +34,9 @@ parameter_overrides = [
   "AllowedOrigins=\"https://student-dev.copilotnora.com,https://recruiter-dev.copilotnora.com,http://localhost:5173,http://localhost:5174\"",
   "CognitoUserPoolId=us-east-1_QPVw2uZem",
   "CognitoAppClientId=30n00g21338q6f9gqn0uvruo3b",
-  "CognitoDomain=us-east-1qpvw2uzem.auth.us-east-1.amazoncognito.com"
+  "CognitoDomain=us-east-1qpvw2uzem.auth.us-east-1.amazoncognito.com",
+  "CustomDomainName=api-dev.copilotnora.com",
+  "CustomDomainCertificateArn=arn:aws:acm:us-east-1:694501496519:certificate/095b56d8-4238-43ff-a5f5-c6d9c13deba3"
 ]
 
 [default.package.parameters]
