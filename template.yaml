@@ -56,6 +56,23 @@ Parameters:
       Secrets Manager secret with the database credentials (JSON: username, password, host, port, dbname), shared
       by all four functions (DB_SECRET_ARN). No default on purpose: every deploy must pass it (for sam local, pass any
       valid ARN and override DB_* in env.json).
+  CustomDomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+    Description: >
+      Custom domain for the HTTP API (for example api-dev.example.com). Empty (the default) creates no custom domain.
+      DNS is managed outside AWS (Cloudflare): point a CNAME at the CustomDomainTarget output.
+  CustomDomainCertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:acm:[a-z0-9-]+:\d{12}:certificate/[0-9a-f-]+$'
+    Description: >
+      ACM certificate for CustomDomainName. Required when CustomDomainName is set. It must be in the same region as
+      this stack (regional endpoint) and be a different certificate per environment.
+
+Conditions:
+  HasCustomDomain: !Not [!Equals [!Ref CustomDomainName, ""]]
 
 Globals:
   Function:
@@ -98,7 +115,36 @@ Globals:
       DestinationArn: !GetAtt HttpApiAccessLogs.Arn
       Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","requestTime":"$context.requestTime","routeKey":"$context.routeKey","status":"$context.status","responseLength":"$context.responseLength","latencyMs":"$context.responseLatency","authorizerError":"$context.authorizer.error","integrationError":"$context.integrationErrorMessage"}'
 
+Rules:
+  CustomDomainNeedsCertificate:
+    RuleCondition: !Not [!Equals [!Ref CustomDomainName, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref CustomDomainCertificateArn, ""]]
+        AssertDescription: CustomDomainCertificateArn is required when CustomDomainName is set.
+
 Resources:
+  HttpApiCustomDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasCustomDomain
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W1030]
+    Properties:
+      DomainName: !Ref CustomDomainName
+      DomainNameConfigurations:
+        - EndpointType: REGIONAL
+          CertificateArn: !Ref CustomDomainCertificateArn
+          SecurityPolicy: TLS_1_2
+
+  HttpApiCustomDomainMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasCustomDomain
+    Properties:
+      DomainName: !Ref HttpApiCustomDomain
+      ApiId: !Ref ServerlessHttpApi
+      Stage: !Ref ServerlessHttpApiApiGatewayDefaultStage
+
   HttpApiAccessLogs:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -507,6 +553,14 @@ Resources:
       RetentionInDays: 30
 
 Outputs:
+  CustomDomainTarget:
+    Condition: HasCustomDomain
+    Description: "Create a Cloudflare CNAME (DNS only, not proxied) from the custom domain to this value"
+    Value: !GetAtt HttpApiCustomDomain.RegionalDomainName
+  CustomDomainBaseUrl:
+    Condition: HasCustomDomain
+    Description: "Base URL of the API on the custom domain"
+    Value: !Sub "https://${CustomDomainName}"
   AccountLookupUrl:
     Description: "HTTP API URL for GET /api/v1/auth/me (Cognito access token required)"
     Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/api/v1/auth/me"
