@@ -110,6 +110,35 @@ Globals:
               - PoolRegion: !Select [0, !Split ["_", !Ref CognitoUserPoolId]]
             audience:
               - !Ref CognitoAppClientId
+    # Per-route throttling (requests/second steady rate and burst) applied to the $default stage.
+    RouteSettings:
+      "GET /api/v1/auth/me":
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 40
+      "POST /api/v1/students/register":
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+      "GET /api/v1/recruiters/auth/me":
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 40
+      "POST /api/v1/recruiters/register":
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+      "GET /api/v1/student/applications":
+        ThrottlingRateLimit: 15
+        ThrottlingBurstLimit: 30
+      "GET /api/v1/recruiter/students":
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+      "POST /api/v1/recruiter/applications":
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+      "POST /api/v1/documents/upload-url":
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+      "POST /api/v1/documents/register":
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
     # One JSON line per request; never includes headers, so no tokens are logged.
     AccessLogSettings:
       DestinationArn: !GetAtt HttpApiAccessLogs.Arn
